@@ -55,6 +55,8 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   const visibleReports = (canSeeAll ? data.reports : official ? [official] : []).filter((r) => r !== toConfirm);
   const nickA = m.a?.nick ?? "TBD";
   const nickB = m.b?.nick ?? "TBD";
+  // „Zatwierdzony” niczego nie wnosi przy podanym wyniku – plakietka tylko dla innych stanów (spór, zgłoszony, walkower…)
+  const showStatus = m.status !== "CONFIRMED";
 
   return (
     <div className="space-y-8">
@@ -72,13 +74,12 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                 <PlayerColorMark colors={done ? (i === 0 ? m.colorsA : m.colorsB) : null} className="h-1 w-16" horizontal />
                 <Avatar src={p?.avatarUrl} name={p?.nick ?? "?"} size={64} />
                 {p ? (
-                  <Link href={`/gracze/${p.id}`} className={`font-display text-sm font-bold max-sm:max-w-full max-sm:[overflow-wrap:anywhere] hover:underline sm:text-2xl ${isWinner ? "text-gold-light" : ""}`}>
+                  <Link href={`/gracze/${p.id}`} className={`font-display text-lg font-bold leading-tight max-sm:max-w-full max-sm:[overflow-wrap:anywhere] hover:underline sm:text-4xl ${isWinner ? "text-gold-light" : ""}`}>
                     {p.nick}
                   </Link>
                 ) : (
                   <span className="text-cream-dim italic">oczekuje na zwycięzcę</span>
                 )}
-                {isWinner && <span className="badge badge-gold">Zwycięzca</span>}
               </div>
             );
             return i === 0 ? (
@@ -87,9 +88,11 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
               <div key="pair" className="contents">
                 <div className="self-center pt-6 text-center">
                   <p className="title-gold text-4xl font-black tabular-nums sm:text-6xl">{done ? `${m.scoreA}:${m.scoreB}` : "VS"}</p>
-                  <div className="mt-2 max-sm:hidden">
-                    <StatusBadge status={m.status} />
-                  </div>
+                  {showStatus && (
+                    <div className="mt-2 max-sm:hidden">
+                      <StatusBadge status={m.status} />
+                    </div>
+                  )}
                 </div>
                 {block}
               </div>
@@ -97,9 +100,11 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
           })}
         </div>
         {/* telefon: status pod graczami, żeby środkowa kolumna nie zabierała miejsca na nicki */}
-        <div className="mt-4 text-center sm:hidden">
-          <StatusBadge status={m.status} />
-        </div>
+        {showStatus && (
+          <div className="mt-4 text-center sm:hidden">
+            <StatusBadge status={m.status} />
+          </div>
+        )}
         <p className="mt-6 text-center text-sm max-sm:mt-3">
           {m.scheduledAt ? (
             <>
@@ -126,7 +131,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
               </p>
             ) : toConfirm ? (
               <ConfirmReport reportId={toConfirm.id} score={`${toConfirm.scoreA}:${toConfirm.scoreB}`}>
-                <ReportView report={toConfirm} playerAId={m.playerAId} nickA={nickA} nickB={nickB} heroNames={heroNames} assets={assets} />
+                <ReportView report={toConfirm} playerAId={m.playerAId} nickA={nickA} nickB={nickB} heroNames={heroNames} assets={assets} simple />
               </ConfirmReport>
             ) : pending && mySide ? (
               <div className="space-y-3 text-sm">
@@ -188,7 +193,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         ) : (
           <div className="space-y-4">
             {visibleReports.map((r) => (
-              <ReportView key={r.id} report={r} playerAId={m.playerAId} nickA={nickA} nickB={nickB} heroNames={heroNames} assets={assets} />
+              <ReportView key={r.id} report={r} playerAId={m.playerAId} nickA={nickA} nickB={nickB} heroNames={heroNames} assets={assets} simple />
             ))}
           </div>
         )}

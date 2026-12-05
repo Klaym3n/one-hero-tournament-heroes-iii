@@ -1,10 +1,9 @@
 import { FactionIcon } from "@/components/game/FactionIcon";
 import { HeroPortrait } from "@/components/game/HeroPortrait";
 import { FACTION_BY_SLUG, type FactionSlug } from "@/data/factions";
-import { formatDay } from "@/lib/mwd";
+import { indexToCode } from "@/lib/mwd";
 import { fmtDateTime } from "@/lib/labels";
 import type { AssetManifest } from "@/lib/assets";
-import { playerColor } from "@/data/colors";
 import { PlayerFlag } from "@/components/game/PlayerFlag";
 
 export type ReportGameView = {
@@ -41,20 +40,32 @@ const REPORT_STATUS: Record<string, [string, string]> = {
   SUPERSEDED: ["Zastąpiony", "badge"],
 };
 
+/**
+ * Strona gry w raporcie: duży nick z flagą koloru (bliżej środka), herb miasta i portret bohatera z podpisami pod spodem.
+ * Zwycięzca gry podświetlony złotą otoczką. Na telefonie ikony nad nickiem, od sm – obok siebie (lustrzanie dla prawej strony).
+ */
 function Side({ nick, color, faction, hero, heroName, assets, winner, align }: { nick: string; color: string | null; faction: string; hero: string; heroName: string; assets: AssetManifest; winner: boolean; align: "left" | "right" }) {
-  const c = playerColor(color);
+  const right = align === "right";
+  const factionName = FACTION_BY_SLUG[faction as FactionSlug]?.name ?? faction;
   return (
-    <div className={`flex items-center gap-2 ${align === "right" ? "flex-row-reverse text-right" : ""}`}>
-      <PlayerFlag color={color} flags={assets.flags} size={20} />
-      <FactionIcon slug={faction} hasImage={assets.factions.includes(`${faction}.png`)} size={28} />
-      <HeroPortrait slug={hero} name={heroName} faction={faction} hasImage={assets.heroes.includes(`${hero}.png`)} size={30} />
-      <div className="min-w-0">
-        <p className={`truncate text-sm ${winner ? "font-bold text-gold-light" : ""}`}>{heroName}</p>
-        <p className="truncate text-xs text-cream-dim">
-          {nick}
-          {c ? ` · ${c.name.toLowerCase()}` : ""}
-        </p>
-        <p className="truncate text-[11px] text-cream-dim/80">{FACTION_BY_SLUG[faction as FactionSlug]?.name ?? faction}</p>
+    <div
+      className={`flex min-w-0 flex-col gap-2 rounded-sm p-2 sm:items-center sm:gap-4 ${right ? "items-end sm:flex-row-reverse" : "items-start sm:flex-row"} ${
+        winner ? "bg-gold/10 shadow-[0_0_0_1px_var(--gold-dark),0_0_14px_rgba(241,215,122,0.25)]" : ""
+      }`}
+    >
+      <div className={`flex shrink-0 items-start gap-2 ${right ? "flex-row-reverse" : ""}`}>
+        <figure className="flex w-16 flex-col items-center gap-1">
+          <FactionIcon slug={faction} hasImage={assets.factions.includes(`${faction}.png`)} size={44} />
+          <figcaption className="text-center text-[11px] leading-tight text-cream-dim">{factionName}</figcaption>
+        </figure>
+        <figure className="flex w-16 flex-col items-center gap-1">
+          <HeroPortrait slug={hero} name={heroName} faction={faction} hasImage={assets.heroes.includes(`${hero}.png`)} size={48} />
+          <figcaption className="text-center text-xs leading-tight">{heroName}</figcaption>
+        </figure>
+      </div>
+      <div className={`flex min-w-0 flex-1 items-center gap-2 ${right ? "flex-row-reverse text-right sm:justify-end sm:text-left" : "sm:justify-end sm:text-right"}`}>
+        <PlayerFlag color={color} flags={assets.flags} size={28} />
+        <p className={`min-w-0 font-display text-lg font-bold leading-tight [overflow-wrap:anywhere] sm:text-3xl ${winner ? "text-gold-light" : "text-cream"}`}>{nick}</p>
       </div>
     </div>
   );
@@ -67,6 +78,7 @@ export function ReportView({
   nickB,
   heroNames,
   assets,
+  simple = false,
 }: {
   report: ReportViewData;
   playerAId: string | null;
@@ -74,22 +86,31 @@ export function ReportView({
   nickB: string;
   heroNames: Record<string, string>;
   assets: AssetManifest;
+  /** publiczna strona meczu: bez wyniku, autora, plakietek „Obowiązujący”/„Moderator” – zostaje data (i status innych niż obowiązujący raportów) */
+  simple?: boolean;
 }) {
   const [label, cls] = REPORT_STATUS[report.status] ?? [report.status, "badge"];
   return (
     <article className="frame-xs bg-black/30">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-gold/15 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className={cls}>{label}</span>
-          {report.byStaff && <span className="badge badge-gold">Moderator</span>}
-          <span className="font-display text-lg font-bold text-gold-light">
-            {report.scoreA} : {report.scoreB}
+      {simple ? (
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-gold/15 px-3 py-2">
+          {report.status !== "ACCEPTED" ? <span className={cls}>{label}</span> : <span />}
+          <span className="text-xs text-cream-dim">{fmtDateTime(report.createdAt)}</span>
+        </header>
+      ) : (
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-gold/15 px-3 py-2">
+          <div className="flex items-center gap-2">
+            <span className={cls}>{label}</span>
+            {report.byStaff && <span className="badge badge-gold">Moderator</span>}
+            <span className="font-display text-lg font-bold text-gold-light">
+              {report.scoreA} : {report.scoreB}
+            </span>
+          </div>
+          <span className="text-xs text-cream-dim">
+            {report.submittedBy} · {fmtDateTime(report.createdAt)}
           </span>
-        </div>
-        <span className="text-xs text-cream-dim">
-          {report.submittedBy} · {fmtDateTime(report.createdAt)}
-        </span>
-      </header>
+        </header>
+      )}
 
       <ol className="divide-y divide-gold/10">
         {report.games.map((g) => {
@@ -99,7 +120,7 @@ export function ReportView({
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-cream-dim">
                 <span className="font-display font-bold text-cream">Gra {g.gameNo}</span>
                 <span>
-                  {g.templateName ?? "—"} · koniec: dzień {formatDay(g.endDay)}
+                  {g.templateName ?? "—"} · koniec: dzień {indexToCode(g.endDay)}
                 </span>
                 <span className="badge badge-gold">Wygrywa {aWon ? nickA : nickB}</span>
               </div>

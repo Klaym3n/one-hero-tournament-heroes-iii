@@ -43,8 +43,8 @@ export function GroupTable({ name, standings, players, matches, highlight }: Pro
                 <tr key={r.participantId} className={highlight === r.participantId ? "bg-gold/10" : undefined}>
                   <td className="text-center">
                     <span
-                      className={`inline-flex h-6 w-6 items-center justify-center rounded-sm border border-black font-display text-xs font-bold ${
-                        advancing ? "bg-emerald text-white shadow-[0_0_0_1px_var(--gold-dark)]" : "bg-black/30 text-cream-dim"
+                      className={`frame-xs inline-flex h-7 w-7 items-center justify-center font-display text-xs font-bold ${
+                        advancing ? "bg-emerald text-white" : "bg-black/30 text-cream-dim"
                       }`}
                       title={advancing ? "Miejsce premiowane awansem" : undefined}
                     >
@@ -53,13 +53,8 @@ export function GroupTable({ name, standings, players, matches, highlight }: Pro
                   </td>
                   <td>
                     <Link href={`/gracze/${r.participantId}`} className="flex items-center gap-2 hover:text-gold-light">
-                      <Avatar src={p?.avatarUrl} name={p?.nick ?? "?"} size={22} />
+                      <Avatar src={p?.avatarUrl} name={p?.nick ?? "?"} size={22} thin />
                       <span className={`truncate font-semibold max-sm:max-w-[30vw] ${p && p.status !== "ACTIVE" ? "line-through opacity-60" : ""}`}>{p?.nick ?? "?"}</span>
-                      {r.tied && (
-                        <span className="badge badge-red" title="Remis do rozstrzygnięcia przez organizatora">
-                          remis
-                        </span>
-                      )}
                     </Link>
                   </td>
                   <td className="num">{r.played}</td>
@@ -81,7 +76,7 @@ export function GroupTable({ name, standings, players, matches, highlight }: Pro
           {[...matches]
             .sort((a, b) => (a.groupRound ?? 0) - (b.groupRound ?? 0))
             .map((m) => (
-              <MatchRow key={m.id} m={m} />
+              <MatchRow key={m.id} m={m} showFlags={false} showStatus={false} />
             ))}
         </div>
       </details>

@@ -270,7 +270,7 @@ export async function getPlayerProfile(participantId: string) {
       losses: played.filter((m) => m.winnerId !== participantId).length,
       gamesWon: gw,
       gamesLost: gl,
-      factions: [...factions.entries()].map(([slug, v]) => ({ slug, ...v })).sort((a, b) => b.games - a.games),
+      factions: [...factions.entries()].map(([slug, v]) => ({ slug, ...v })).sort((a, b) => b.wins / b.games - a.wins / a.games || b.games - a.games),
       heroes: [...heroCount.entries()]
         .map(([slug, count]) => ({ slug, count, hero: heroRows.find((h) => h.slug === slug) }))
         .sort((a, b) => b.count - a.count)
