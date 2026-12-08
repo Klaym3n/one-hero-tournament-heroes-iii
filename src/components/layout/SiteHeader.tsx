@@ -9,6 +9,7 @@ export const NAV = [
   { href: "/turniej", label: "Turniej" },
   { href: "/grupy", label: "Grupy" },
   { href: "/drabinka", label: "Drabinka" },
+  { href: "/mecze", label: "Mecze" },
   { href: "/gracze", label: "Gracze" },
   { href: "/regulamin", label: "Regulamin" },
 ];

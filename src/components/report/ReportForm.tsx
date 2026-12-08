@@ -50,7 +50,7 @@ type Props = {
   avatarA?: string | null;
   avatarB?: string | null;
   mySide: Side | null;
-  /** aktywne szablony – w turnieju gra się na jednym, więc gracz go nie wybiera (bierzemy pierwszy) */
+  /** aktywne szablony – gracz wybiera „wersję szablonu” w każdej grze (domyślnie pierwszy, kolejne gry dziedziczą wybór) */
   templates: { id: string; name: string }[];
   heroes: HeroOption[];
   assets: { factions: string[]; heroes: string[]; flags?: string[] };
@@ -330,6 +330,21 @@ export function ReportForm({ matchId, bestOf, nickA, nickB, avatarA, avatarB, my
             {isOpen && (
               <div className="space-y-6 p-4">
                 {afterDecided && <p className="text-sm text-[#ffb3b8]">Seria była już rozstrzygnięta – usuń tę grę.</p>}
+                {templates.length > 0 && (
+                  <div>
+                    <label className="label" htmlFor={`template-${i}`}>
+                      Wersja szablonu
+                    </label>
+                    <select id={`template-${i}`} className="select" value={g.mapTemplateId ?? ""} onChange={(e) => update(i, { mapTemplateId: e.target.value || null })}>
+                      {!g.mapTemplateId && <option value="">— wybierz —</option>}
+                      {templates.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div>
                   <p className="label">Kto wygrał?</p>
                   <div className="grid grid-cols-2 gap-2">

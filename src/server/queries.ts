@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, lte, ilike, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   adminAuditLog,
@@ -25,13 +25,36 @@ import { roundName } from "@/lib/tournament/bracket";
 import { MATCH_STATUS_LABELS } from "@/lib/labels";
 import { isFinished } from "./matches";
 
-export type PlayerLite = { id: string; nick: string; avatarUrl: string | null; status: string; discordUsername?: string };
+export type PlayerLite = {
+  id: string;
+  nick: string;
+  avatarUrl: string | null;
+  status: string;
+  discordUsername?: string;
+  youtubeUrl?: string | null;
+  twitchUrl?: string | null;
+  kickUrl?: string | null;
+};
+
+/** Gracz podał w profilu co najmniej jeden kanał transmisji (YouTube, Twitch lub Kick). */
+export function hasStream(p: PlayerLite | null): boolean {
+  return !!(p && (p.youtubeUrl || p.twitchUrl || p.kickUrl));
+}
 
 export async function playersById(ids: (string | null)[]): Promise<Map<string, PlayerLite>> {
   const uniq = [...new Set(ids.filter(Boolean) as string[])];
   if (!uniq.length) return new Map();
   const rows = await db
-    .select({ id: participants.id, nick: participants.nick, avatarUrl: users.avatarUrl, status: participants.status, discordUsername: users.discordUsername })
+    .select({
+      id: participants.id,
+      nick: participants.nick,
+      avatarUrl: users.avatarUrl,
+      status: participants.status,
+      discordUsername: users.discordUsername,
+      youtubeUrl: participants.youtubeUrl,
+      twitchUrl: participants.twitchUrl,
+      kickUrl: participants.kickUrl,
+    })
     .from(participants)
     .innerJoin(users, eq(users.id, participants.userId))
     .where(inArray(participants.id, uniq));
@@ -43,6 +66,8 @@ export type MatchView = Match & {
   b: PlayerLite | null;
   groupName: string | null;
   label: string;
+  /** obaj gracze mają w profilu link do transmisji */
+  streamed: boolean;
 };
 
 async function knockoutRounds(tournamentId: string): Promise<number> {
@@ -67,13 +92,9 @@ export async function decorateMatches(rows: Match[]): Promise<MatchView[]> {
     if (m.stage === "GROUP") label = `Grupa ${groupName ?? "?"} · kolejka ${m.groupRound}`;
     else if (m.stage === "THIRD_PLACE") label = "Mecz o 3. miejsce";
     else label = roundName(m.round ?? 1, totals.get(m.tournamentId) ?? 1);
-    return {
-      ...m,
-      a: m.playerAId ? (ps.get(m.playerAId) ?? null) : null,
-      b: m.playerBId ? (ps.get(m.playerBId) ?? null) : null,
-      groupName,
-      label,
-    };
+    const a = m.playerAId ? (ps.get(m.playerAId) ?? null) : null;
+    const b = m.playerBId ? (ps.get(m.playerBId) ?? null) : null;
+    return { ...m, a, b, groupName, label, streamed: hasStream(a) && hasStream(b) };
   });
 }
 
@@ -98,31 +119,89 @@ export async function countPlayers(tournamentId: string) {
   return r?.n ?? 0;
 }
 
-export async function upcomingScheduled(tournamentId: string, limit = 6) {
-  const rows = await db
-    .select()
-    .from(matches)
-    .where(
-      and(
-        eq(matches.tournamentId, tournamentId),
-        isNotNull(matches.scheduledAt),
-        gte(matches.scheduledAt, new Date(Date.now() - 3 * 3_600_000)),
-        inArray(matches.status, ["PENDING", "REPORTED", "DISPUTED"]),
-      ),
-    )
-    .orderBy(asc(matches.scheduledAt))
-    .limit(limit);
-  return decorateMatches(rows);
+/** Mecz „trwa” przez 6 godzin od planowanego startu, dopóki nie ma zgłoszonego wyniku. */
+export const LIVE_WINDOW_MS = 6 * 3_600_000;
+
+/** Mecz trwa: bez zgłoszonego wyniku (PENDING), a planowany start minął nie dawniej niż 6 h temu. */
+export function isLiveMatch(m: Pick<Match, "status" | "scheduledAt">, now = Date.now()): boolean {
+  if (m.status !== "PENDING" || !m.scheduledAt) return false;
+  const start = m.scheduledAt.getTime();
+  return start <= now && start > now - LIVE_WINDOW_MS;
 }
 
+/**
+ * Mecze z terminem i bez zgłoszonego wyniku (PENDING): trwające (najpierw transmitowane przez obu graczy, od najpóźniej rozpoczętego),
+ * a po nich zaplanowane (od najbliższego). Limit obejmuje obie listy razem, trwające mają pierwszeństwo.
+ * Pomijane są mecze ze zgłoszonym, niepotwierdzonym wynikiem (REPORTED/DISPUTED) oraz te,
+ * których planowany start minął ponad 6 h temu. `limit = 0` – wszystkie.
+ */
+export async function upcomingScheduled(tournamentId: string, limit = 6) {
+  const now = new Date();
+  const open = and(
+    eq(matches.tournamentId, tournamentId),
+    eq(matches.status, "PENDING"),
+    isNotNull(matches.playerAId),
+    isNotNull(matches.playerBId),
+    isNotNull(matches.scheduledAt),
+  );
+  // trwające mają pierwszeństwo: najpierw transmitowane przez obu graczy („Na żywo”), potem pozostałe,
+  // w obu grupach od najpóźniej rozpoczętego (ten najpewniej faktycznie trwa). Pobieramy wszystkie
+  // trwające (okno 6 h), bo transmisja wynika z profili graczy – limit dopiero po posortowaniu.
+  const liveRows = await db
+    .select()
+    .from(matches)
+    .where(and(open, gt(matches.scheduledAt, new Date(now.getTime() - LIVE_WINDOW_MS)), lte(matches.scheduledAt, now)))
+    .orderBy(desc(matches.scheduledAt));
+  const sortedLive = promote(await decorateMatches(liveRows), (m) => m.streamed);
+  const live = limit ? sortedLive.slice(0, limit) : sortedLive;
+  // zaplanowane dopełniają limit, od najbliższego
+  const rest = limit ? limit - live.length : 0;
+  const nextQ = db.select().from(matches).where(and(open, gt(matches.scheduledAt, now))).orderBy(asc(matches.scheduledAt));
+  const nextRows = limit && rest <= 0 ? [] : await (limit ? nextQ.limit(rest) : nextQ);
+  return { live, scheduled: await decorateMatches(nextRows) };
+}
+
+/** Rozegrane mecze, od ostatnio zakończonego; `limit = 0` – wszystkie. */
 export async function recentResults(tournamentId: string, limit = 6) {
-  const rows = await db
+  const q = db
     .select()
     .from(matches)
     .where(and(eq(matches.tournamentId, tournamentId), inArray(matches.status, ["CONFIRMED", "WALKOVER"]), isNotNull(matches.winnerId)))
-    .orderBy(desc(matches.completedAt))
-    .limit(limit);
-  return decorateMatches(rows);
+    .orderBy(desc(matches.completedAt));
+  return decorateMatches(await (limit ? q.limit(limit) : q));
+}
+
+/** Stabilnie przesuwa na początek listy elementy spełniające warunek (reszta kolejności bez zmian). */
+function promote<T>(list: T[], first: (x: T) => boolean): T[] {
+  return [...list.filter(first), ...list.filter((x) => !first(x))];
+}
+
+/**
+ * Podstrona /mecze: trwające i zaplanowane (mecze z transmisją obu graczy na górze)
+ * oraz zakończone (na górze te z nagraniem w zatwierdzonym raporcie). `vodIds` – mecze z nagraniem.
+ */
+export async function matchBoard(tournamentId: string) {
+  const [{ live, scheduled }, finished] = await Promise.all([upcomingScheduled(tournamentId, 0), recentResults(tournamentId, 0)]);
+  const vods = finished.length
+    ? await db
+        .select({ matchId: matchReports.matchId })
+        .from(matchReports)
+        .where(
+          and(
+            inArray(matchReports.matchId, finished.map((m) => m.id)),
+            eq(matchReports.status, "ACCEPTED"),
+            isNotNull(matchReports.vodUrl),
+            ne(matchReports.vodUrl, ""),
+          ),
+        )
+    : [];
+  const vodIds = new Set(vods.map((r) => r.matchId));
+  return {
+    live, // już posortowane: transmitowane na górze
+    scheduled: promote(scheduled, (m) => m.streamed),
+    finished: promote(finished, (m) => vodIds.has(m.id)),
+    vodIds,
+  };
 }
 
 export async function listPlayers(tournamentId: string, search?: string) {

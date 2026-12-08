@@ -122,7 +122,6 @@ export function ReportView({
                 <span>
                   {g.templateName ?? "—"} · koniec: dzień {indexToCode(g.endDay)}
                 </span>
-                <span className="badge badge-gold">Wygrywa {aWon ? nickA : nickB}</span>
               </div>
               <div className="grid grid-cols-[1fr_auto_1fr] max-sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                 <Side nick={nickA} color={g.colorA} faction={g.factionA} hero={g.heroA} heroName={heroNames[g.heroA] ?? g.heroA} assets={assets} winner={aWon} align="left" />

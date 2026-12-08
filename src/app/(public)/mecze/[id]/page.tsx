@@ -9,13 +9,15 @@ import { PlayerColorMark } from "@/components/game/PlayerColorMark";
 import { ReportView } from "@/components/match/ReportView";
 import { ConfirmReport, ProposalButton, ScheduleForm } from "@/components/match/MatchControls";
 import { LiveRefresh } from "@/components/LiveRefresh";
-import { getMatchDetail } from "@/server/queries";
+import { getMatchDetail, isLiveMatch } from "@/server/queries";
 import { getSessionUser } from "@/lib/auth/session";
 import { hasRole } from "@/lib/authz";
 import { getHeroes } from "@/lib/tournament/current";
 import { getAssetManifest } from "@/lib/assets";
 import { fmtDateTime, fmtTime, STAGE_LABELS } from "@/lib/labels";
 import { toWarsawLocal } from "@/lib/time";
+import { allStreams } from "@/lib/streams";
+import { StreamIcon } from "@/components/ui/icons";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const REVISION_LABELS: Record<string, string> = {
@@ -57,6 +59,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   const nickB = m.b?.nick ?? "TBD";
   // „Zatwierdzony” niczego nie wnosi przy podanym wyniku – plakietka tylko dla innych stanów (spór, zgłoszony, walkower…)
   const showStatus = m.status !== "CONFIRMED";
+  const live = isLiveMatch(m);
 
   return (
     <div className="space-y-8">
@@ -69,14 +72,27 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         <div className="grid grid-cols-[1fr_auto_1fr] max-sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 sm:gap-6">
           {[m.a, m.b].map((p, i) => {
             const isWinner = done && m.winnerId && m.winnerId === p?.id;
+            // przyciski do wszystkich kanałów gracza (YouTube, Twitch, Kick)
+            const streams = allStreams(p);
             const block = (
               <div key={i} className={`flex flex-col items-center max-sm:min-w-0 gap-2 text-center ${i === 0 ? "sm:items-end sm:text-right" : "sm:items-start sm:text-left"}`}>
                 <PlayerColorMark colors={done ? (i === 0 ? m.colorsA : m.colorsB) : null} className="h-1 w-16" horizontal />
                 <Avatar src={p?.avatarUrl} name={p?.nick ?? "?"} size={64} />
                 {p ? (
-                  <Link href={`/gracze/${p.id}`} className={`font-display text-lg font-bold leading-tight max-sm:max-w-full max-sm:[overflow-wrap:anywhere] hover:underline sm:text-4xl ${isWinner ? "text-gold-light" : ""}`}>
-                    {p.nick}
-                  </Link>
+                  <>
+                    <Link href={`/gracze/${p.id}`} className={`font-display text-lg font-bold leading-tight max-sm:max-w-full max-sm:[overflow-wrap:anywhere] hover:underline sm:text-4xl ${isWinner ? "text-gold-light" : ""}`}>
+                      {p.nick}
+                    </Link>
+                    {streams.length > 0 && (
+                      <div className={`flex flex-wrap justify-center gap-2 ${i === 0 ? "sm:justify-end" : "sm:justify-start"}`}>
+                        {streams.map((s) => (
+                          <a key={s.kind} href={s.url} target="_blank" rel="noopener noreferrer" className="btn btn-sm" title={`Oglądaj ${p.nick} na ${s.label}`}>
+                            <StreamIcon kind={s.kind} size={14} /> {s.label}
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 ) : (
                   <span className="text-cream-dim italic">oczekuje na zwycięzcę</span>
                 )}
@@ -90,7 +106,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                   <p className="title-gold text-4xl font-black tabular-nums sm:text-6xl">{done ? `${m.scoreA}:${m.scoreB}` : "VS"}</p>
                   {showStatus && (
                     <div className="mt-2 max-sm:hidden">
-                      <StatusBadge status={m.status} />
+                      <StatusBadge status={m.status} live={live} />
                     </div>
                   )}
                 </div>
@@ -102,7 +118,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         {/* telefon: status pod graczami, żeby środkowa kolumna nie zabierała miejsca na nicki */}
         {showStatus && (
           <div className="mt-4 text-center sm:hidden">
-            <StatusBadge status={m.status} />
+            <StatusBadge status={m.status} live={live} />
           </div>
         )}
         <p className="mt-6 text-center text-sm max-sm:mt-3">

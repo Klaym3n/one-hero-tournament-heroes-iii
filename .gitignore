@@ -48,3 +48,6 @@ next-env.d.ts
 /design-assets/
 # logi serwisu (LOG_DIR w dev)
 /logs/
+
+# lokalne zrzuty bazy produkcyjnej
+/temporary-files/

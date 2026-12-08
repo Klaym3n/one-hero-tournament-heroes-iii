@@ -18,7 +18,7 @@ export default async function HomePage() {
   const [user, news, upcoming, results] = await Promise.all([
     getSessionUser(),
     getAnnouncements(t.id, 5),
-    preparing ? [] : upcomingScheduled(t.id),
+    preparing ? { live: [], scheduled: [] } : upcomingScheduled(t.id),
     preparing ? [] : recentResults(t.id),
   ]);
   const me = user ? await getParticipantByUser(t.id, user.id) : null;
@@ -95,8 +95,25 @@ export default async function HomePage() {
             />
           ) : (
             <>
+              {/* najpierw trwające (do 6 h od startu, bez zgłoszonego wyniku), potem najbliższe zaplanowane */}
               <Frame title="Nadchodzące mecze">
-                {upcoming.length === 0 ? <Empty>Brak zaplanowanych meczów.</Empty> : <div className="space-y-2">{upcoming.map((m) => <MatchRow key={m.id} m={m} compact />)}</div>}
+                {upcoming.live.length + upcoming.scheduled.length === 0 ? (
+                  <Empty>Brak zaplanowanych meczów.</Empty>
+                ) : (
+                  <div className="space-y-2">
+                    {upcoming.live.map((m) => (
+                      <MatchRow key={m.id} m={m} compact live />
+                    ))}
+                    {upcoming.scheduled.map((m) => (
+                      <MatchRow key={m.id} m={m} compact />
+                    ))}
+                  </div>
+                )}
+                <div className="mt-3 text-center">
+                  <Link href="/mecze" className="text-sm text-gold-light underline-offset-2 hover:underline">
+                    Wszystkie mecze →
+                  </Link>
+                </div>
               </Frame>
               <Frame title="Ostatnie wyniki">
                 {results.length === 0 ? <Empty>Jeszcze nikt nie zagrał.</Empty> : <div className="space-y-2">{results.map((m) => <MatchRow key={m.id} m={m} compact />)}</div>}
